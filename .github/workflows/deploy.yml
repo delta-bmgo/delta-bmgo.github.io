@@ -1,0 +1,81 @@
+name: Deploy to GitHub Pages
+
+# every push to main rebuilds and republishes the whole archive;
+# workflow_dispatch allows a manual rerun from the Actions tab
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# one deployment at a time; a new push cancels the one in flight
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # the hosting base path:
+      #   - public/CNAME present (custom domain connected) or the repo
+      #     named <owner>.github.io  ->  the site owns the domain root,
+      #     no prefix, every asset path absolute from /
+      #   - any other repo name      ->  the site lives at
+      #     github.io/<repo> until the domain is connected, so every
+      #     asset reference is built with the /<repo> prefix
+      - name: Compute hosting base path
+        run: |
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          OWNER="${GITHUB_REPOSITORY%%/*}"
+          BASE=""
+          if [ ! -f public/CNAME ] && [ "$REPO_NAME" != "$OWNER.github.io" ]; then
+            BASE="/$REPO_NAME"
+          fi
+          echo "Site base path: '$BASE'"
+          echo "NEXT_PUBLIC_BASE_PATH=$BASE" >> "$GITHUB_ENV"
+
+      - name: Build the static site
+        run: bun run build
+
+      # the bundler prefixes every asset reference EXCEPT url()s
+      # inside the stylesheets — those stay absolute from the host
+      # root (url("/textures/...")), which misses by one level on
+      # a base-path site. one deterministic rewrite puts them on
+      # the same /<repo>/ prefix as everything else
+      - name: Prefix stylesheet url()s under the base path
+        if: ${{ env.NEXT_PUBLIC_BASE_PATH != '' }}
+        run: |
+          find out/_next -name '*.css' -exec sed -i "s|url(/|url(${NEXT_PUBLIC_BASE_PATH}/|g" {} +
+
+      # _next/ must reach the host untouched — no Jekyll pass
+      - name: Disable Jekyll processing
+        run: touch out/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
