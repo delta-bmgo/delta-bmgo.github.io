@@ -3,10 +3,10 @@
 **The site is deployed and live:**
 
 ```
-https://ccnn5001d-ship-it.github.io/
+https://delta-bmgo.github.io/
 ```
 
-Repo: <https://github.com/ccnn5001d-ship-it/ccnn5001d-ship-it.github.io>
+Repo: <https://github.com/delta-bmgo/delta-bmgo.github.io>
 
 The site is a **static export**: `bun run build` produces a plain `out/`
 folder — HTML, CSS, fonts, and every media file — that needs no server.
@@ -54,7 +54,7 @@ That is why this deployment uses the account's proper user-site name,
 `<username>.github.io`, which is served from the domain root:
 
 ```
-https://ccnn5001d-ship-it.github.io/
+https://delta-bmgo.github.io/
 ```
 
 **A custom domain is the way to get a `deltabg…` address** — see below.
@@ -79,12 +79,12 @@ Cloudflare, …), then:
      @   A     185.199.111.153
      ```
 
-     …plus, if you want `www` too: `www  CNAME  ccnn5001d-ship-it.github.io`
+     …plus, if you want `www` too: `www  CNAME  delta-bmgo.github.io`
 
    - Or a subdomain (`site.yourdomain.com`):
 
      ```
-     site   CNAME   ccnn5001d-ship-it.github.io
+     site   CNAME   delta-bmgo.github.io
      ```
 
 2. In the repo: **Settings → Pages → Custom domain** — type your
