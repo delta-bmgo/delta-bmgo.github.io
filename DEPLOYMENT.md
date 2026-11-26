@@ -57,9 +57,16 @@ That is why this deployment uses the account's proper user-site name,
 https://delta-bmgo.github.io/
 ```
 
-**A custom domain is the way to get a `deltabg…` address** — see below.
-Hosting stays free; only the domain itself is a purchase from a
-registrar.
+There are two ways to get a `deltabg…` address:
+
+1. **Rename the GitHub account** to `deltabg` (free), then rename this
+   repo to `deltabg.github.io`. The site becomes
+   `https://deltabg.github.io/` at no cost — but any previously shared
+   link to `delta-bmgo.github.io` stops working.
+2. **Connect a custom domain** such as `deltabg.com` — see below. The
+   URL is fully yours and survives future account/repo renames, which
+   makes this the sturdier option. Hosting stays free; only the domain
+   itself is a purchase from a registrar.
 
 ---
 
