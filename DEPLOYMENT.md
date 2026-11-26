@@ -1,17 +1,23 @@
-# Putting the archive online — GitHub Pages
+# Delta BG — live on GitHub Pages
 
-The site is a **static export**: `bun run build` produces a plain
-`out/` folder — HTML, CSS, fonts, and every media file — that needs
-no server. This repo hosts on **GitHub Pages**, which gives free
-hosting, free HTTPS, unlimited public repos, and a custom domain,
-with every file (including all videos, APKs and archives) served
-from GitHub itself.
+**The site is deployed and live:**
 
-The workflow at `.github/workflows/deploy.yml` builds and publishes
-the site automatically on every push to `main`. Nothing else to do
-after the one-time setup below.
+```
+https://ccnn5001d-ship-it.github.io/
+```
 
-Limits (free tier, current site at ~0.5 GB):
+Repo: <https://github.com/ccnn5001d-ship-it/ccnn5001d-ship-it.github.io>
+
+The site is a **static export**: `bun run build` produces a plain `out/`
+folder — HTML, CSS, fonts, and every media file — that needs no server.
+It is hosted on **GitHub Pages**, which is free, public, and includes
+HTTPS and a custom-domain option. Every file (all videos, APKs and
+archives) is served from GitHub itself.
+
+The workflow at `.github/workflows/deploy.yml` builds and publishes the
+site automatically on every push to `main`. Nothing else to do.
+
+Limits (free tier, current site at ~460 MB):
 
 - Site size: up to 1 GB — we are at about half of that
 - Bandwidth: 100 GB / month (soft limit)
@@ -20,76 +26,47 @@ Limits (free tier, current site at ~0.5 GB):
 
 ---
 
-## One-time setup (about 10 minutes)
+## Publishing changes
 
-### 1. Get the project onto your machine
-
-Download `delta-bg-deploy.zip` from the workspace file panel and
-extract it anywhere. It contains the full, deploy-ready project —
-source, `public/` with all media, the workflow, and this file.
-(You can also re-download a fresh copy any time you edit the site
-here in the workspace and want to publish the new version.)
-
-### 2. Create the repository
-
-On <https://github.com/new> create a **public** repository and —
-important — name it exactly:
-
-```
-<your-username>.github.io
-```
-
-(for example, if your username is `deltabg`, the repo is
-`deltabg.github.io`). This special name makes GitHub serve the site
-from the domain root (`https://<your-username>.github.io/`), so every
-asset path in the built site works both before and after you connect
-your own domain. No other configuration is needed.
-
-*(If you must use a different repo name, the workflow still works —
-the site will live at `https://<your-username>.github.io/<repo-name>/`
-until you connect a custom domain, and the build automatically
-prefixes asset paths accordingly. The custom-domain flow below is
-identical either way.)*
-
-### 3. Push it up
-
-In the extracted folder (Git Bash on Windows, or Terminal):
+Anything pushed to `main` rebuilds and republishes automatically in
+2–3 minutes:
 
 ```bash
-git init -b main
 git add .
-git commit -m "Delta BG — paper portfolio"
-git remote add origin https://github.com/<your-username>/<your-username>.github.io.git
-git push -u origin main
+git commit -m "update"
+git push
 ```
 
-The first push is large (~470 MB of media) — let it finish.
-When GitHub asks you to sign in, it no longer accepts account
-passwords: use a **Personal Access Token** (GitHub → Settings →
-Developer settings → Personal access tokens → *Generate new token*
-with the `repo` scope) as the password, or push through
-[GitHub Desktop](https://desktop.github.com) instead.
-
-### 4. Turn on Pages
-
-In the repo: **Settings → Pages** → under *Build and deployment*,
-set **Source: GitHub Actions**.
-
-### 5. Open the site
-
-Repo → **Actions** tab → wait for “Deploy to GitHub Pages” to turn
-green (2–3 minutes), then open:
-
-```
-https://<your-username>.github.io
-```
+Watch the run under the repo's **Actions** tab. The build step only
+pushes changed files, so CI runs stay quick.
 
 ---
 
-## Connecting your custom domain
+## About the `delta.github.io` / `deltabg.github.io` names
 
-Do this once your domain is in your hands (any registrar works:
-Nic.ir, GoDaddy, Namecheap, Cloudflare-registrar, …).
+Those exact URLs are **not available to this account**. A URL like
+`delta.github.io` is the *user site* of the GitHub account literally
+named `delta` — it can only be created by that account. Naming a repo
+`delta.github.io` under this account would not claim that URL; it would
+be served at `.../delta.github.io/` as a subpath instead.
+
+That is why this deployment uses the account's proper user-site name,
+`<username>.github.io`, which is served from the domain root:
+
+```
+https://ccnn5001d-ship-it.github.io/
+```
+
+**A custom domain is the way to get a `deltabg…` address** — see below.
+Hosting stays free; only the domain itself is a purchase from a
+registrar.
+
+---
+
+## Connecting a custom domain
+
+Buy/own a domain (any registrar works: Nic.ir, GoDaddy, Namecheap,
+Cloudflare, …), then:
 
 1. In your domain's DNS panel, add **one** of these records:
 
@@ -102,12 +79,12 @@ Nic.ir, GoDaddy, Namecheap, Cloudflare-registrar, …).
      @   A     185.199.111.153
      ```
 
-     …plus, if you want `www` too: `www  CNAME  <your-username>.github.io`
+     …plus, if you want `www` too: `www  CNAME  ccnn5001d-ship-it.github.io`
 
    - Or a subdomain (`site.yourdomain.com`):
 
      ```
-     site   CNAME   <your-username>.github.io
+     site   CNAME   ccnn5001d-ship-it.github.io
      ```
 
 2. In the repo: **Settings → Pages → Custom domain** — type your
@@ -116,20 +93,15 @@ Nic.ir, GoDaddy, Namecheap, Cloudflare-registrar, …).
 3. Tick **Enforce HTTPS** (the certificate takes a few minutes to
    issue; the button works once it's ready).
 
-That's it — the site is now served from your domain, HTTPS included
+4. Add a file `public/CNAME` containing just your domain name, then
+   commit and push. This keeps the domain pinned across deploys.
+
+That's it — the site is then served from your domain, HTTPS included
 and renewed automatically.
 
----
-
-## Publishing changes later
-
-Anything you push to `main` rebuilds and republishes automatically
-in 2–3 minutes. The simplest loop when editing in the workspace:
-download a fresh `delta-bg-deploy.zip`, extract it over your local
-copy, then:
-
-```bash
-git add .
-git commit -m "update"
-git push
-```
+> Note: because the repo is named `<owner>.github.io`, the build uses
+> **no** base path and all asset URLs are absolute from `/`. That works
+> unchanged both on `github.io` and on a custom root domain. (If the
+> repo is ever renamed to something else, the workflow automatically
+> adds the subpath prefix instead — see the "Compute hosting base path"
+> step in `deploy.yml`.)
