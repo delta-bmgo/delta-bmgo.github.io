@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TextureLab - Realistic Image Blender</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f0f12;
+            color: #e5e5e5;
+            overflow: hidden;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #1a1a1e;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #3f3f46;
+            border-radius: 10px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #6366f1;
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            background: #27272a;
+            border-radius: 3px;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #6366f1;
+            margin-top: -5px;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(99, 102, 241, 0.4);
+        }
+        .canvas-container {
+            background-image: 
+                linear-gradient(45deg, #0a0a0c 25%, transparent 25%), 
+                linear-gradient(-45deg, #0a0a0c 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #0a0a0c 75%), 
+                linear-gradient(-45deg, transparent 75%, #0a0a0c 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+        .tab-active {
+            background: #1f1f23;
+            color: white;
+            border-bottom: 2px solid #6366f1;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="h-16 border-b border-zinc-800 bg-zinc-900/50 flex items-center justify-between px-6 shrink-0">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-gradient-to-br from-indigo-600 to-purple-700 rounded-lg flex items-center justify-center">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><line x1="3" x2="21" y1="9" y2="9"/><line x1="9" x2="9" y1="21" y2="9"/></svg>
+            </div>
+            <h1 class="text-lg font-bold">Texture<span class="text-indigo-400">Lab</span></h1>
+        </div>
+        <button id="downloadBtn" class="bg-white text-black px-5 py-2 rounded-full font-bold text-sm hover:bg-zinc-200 transition-all active:scale-95 disabled:opacity-30 disabled:pointer-events-none">
+            Export Image
+        </button>
+    </header>
+
+    <main class="flex-1 flex overflow-hidden">
+        
+        <!-- Sidebar -->
+        <aside class="w-80 border-r border-zinc-800 bg-zinc-900/30 flex flex-col overflow-hidden">
+            
+            <!-- Uploaders -->
+            <div class="p-4 grid grid-cols-2 gap-3 shrink-0">
+                <label class="flex flex-col items-center justify-center h-24 bg-zinc-900 border border-zinc-800 rounded-xl cursor-pointer hover:border-zinc-600 transition-all group overflow-hidden relative">
+                    <div id="bgPreview" class="absolute inset-0 bg-cover bg-center opacity-30"></div>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-zinc-500 mb-1 z-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                    <span class="text-[10px] font-bold text-zinc-500 uppercase z-10">Base</span>
+                    <input type="file" id="bgInput" class="hidden" accept="image/*">
+                </label>
+                <label class="flex flex-col items-center justify-center h-24 bg-zinc-900 border border-zinc-800 rounded-xl cursor-pointer hover:border-zinc-600 transition-all group overflow-hidden relative">
+                    <div id="overlayPreview" class="absolute inset-0 bg-cover bg-center opacity-30"></div>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5 text-indigo-400 mb-1 z-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.18 6.82a2 2 0 0 0 0 3.66L11.17 15a2 2 0 0 0 1.66 0L21.82 10a2 2 0 0 0 0-3.66Z"/><path d="m2.18 13.82 8.99 4.99a2 2 0 0 0 1.66 0l8.99-4.99"/><path d="m2.18 18.82 8.99 4.99a2 2 0 0 0 1.66 0l8.99-4.99"/></svg>
+                    <span class="text-[10px] font-bold text-indigo-400 uppercase z-10">Layer</span>
+                    <input type="file" id="overlayInput" class="hidden" accept="image/*">
+                </label>
+            </div>
+
+            <!-- Tabs -->
+            <div class="flex border-b border-zinc-800 text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                <button onclick="switchTab('geo')" id="tab-geo" class="flex-1 py-3 tab-active">Geometry</button>
+                <button onclick="switchTab('color')" id="tab-color" class="flex-1 py-3">Atmosphere</button>
+                <button onclick="switchTab('fx')" id="tab-fx" class="flex-1 py-3">Reality</button>
+            </div>
+
+            <!-- Controls Scroll Area -->
+            <div id="controls" class="flex-1 overflow-y-auto p-5 space-y-6 custom-scrollbar">
+                
+                <!-- Geometry Section -->
+                <div id="sec-geo" class="space-y-6">
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs text-zinc-400"><span>Scale</span><span id="val-scale">1.0x</span></div>
+                        <input type="range" id="scale" min="0.1" max="3" step="0.01" value="1">
+                    </div>
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs text-zinc-400"><span>Rotation</span><span id="val-rotation">0°</span></div>
+                        <input type="range" id="rotation" min="-180" max="180" value="0">
+                    </div>
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs text-zinc-400"><span>Skew X (Perspective)</span><span id="val-skewX">0°</span></div>
+                        <input type="range" id="skewX" min="-45" max="45" value="0">
+                    </div>
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs text-zinc-400"><span>Skew Y (Perspective)</span><span id="val-skewY">0°</span></div>
+                        <input type="range" id="skewY" min="-45" max="45" value="0">
+                    </div>
+                </div>
+
+                <!-- Color Section -->
+                <div id="sec-color" class="space-y-6 hidden">
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs text-zinc-400"><span>Brightness</span><span id="val-brightness">100%</span></div>
+                        <input type="range" id="brightness" min="0" max="200" value="100">
+                    </div>
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs text-zinc-400"><span>Contrast</span><span id="val-contrast">100%</span></div>
+                        <input type="range" id="contrast" min="0" max="200" value="100">
+                    </div>
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs text-zinc-400"><span>Saturation</span><span id="val-saturation">100%</span></div>
+                        <input type="range" id="saturation" min="0" max="200" value="100">
+                    </div>
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs text-zinc-400"><span>Blur (Depth Focus)</span><span id="val-blur">0px</span></div>
+                        <input type="range" id="blur" min="0" max="10" step="0.1" value="0">
+                    </div>
+                </div>
+
+                <!-- Reality Section -->
+                <div id="sec-fx" class="space-y-6 hidden">
+                    <div class="space-y-2">
+                        <label class="text-[10px] font-bold text-zinc-500 uppercase">Blend Mode</label>
+                        <select id="blendMode" class="w-full bg-zinc-800 border border-zinc-700 rounded-lg p-2 text-sm text-white focus:ring-1 focus:ring-indigo-500 outline-none">
+                            <option value="normal">Normal (Sticker)</option>
+                            <option value="multiply">Multiply (Ink/Dark)</option>
+                            <option value="screen">Screen (Projector)</option>
+                            <option value="overlay">Overlay (Balanced)</option>
+                            <option value="soft-light">Soft Light (Subtle)</option>
+                            <option value="hard-light">Hard Light (Punchy)</option>
+                        </select>
+                    </div>
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs text-zinc-400"><span>Opacity</span><span id="val-opacity">100%</span></div>
+                        <input type="range" id="opacity" min="0" max="1" step="0.01" value="1">
+                    </div>
+                    <div class="h-px bg-zinc-800"></div>
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs text-zinc-400 text-indigo-300"><span>Texture Bake</span><span id="val-texture">0%</span></div>
+                        <input type="range" id="textureStrength" min="0" max="1" step="0.01" value="0">
+                        <p class="text-[10px] text-zinc-500 pt-1">Bakes background lighting onto the layer.</p>
+                    </div>
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs text-zinc-400 text-indigo-300"><span>Grit / Decay</span><span id="val-grit">0%</span></div>
+                        <input type="range" id="grit" min="0" max="1" step="0.01" value="0">
+                        <p class="text-[10px] text-zinc-500 pt-1">Erodes layer in the darkest cracks of base.</p>
+                    </div>
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs text-zinc-400"><span>Film Grain</span><span id="val-noise">0%</span></div>
+                        <input type="range" id="noise" min="0" max="1" step="0.01" value="0">
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="p-4 bg-zinc-900/50 border-t border-zinc-800 text-[10px] text-zinc-500 italic">
+                Tip: Drag the layer on the canvas to reposition it.
+            </div>
+        </aside>
+
+        <!-- Canvas Area -->
+        <section class="flex-1 bg-black p-8 flex items-center justify-center overflow-auto canvas-container">
+            <div id="canvas-wrapper" class="relative shadow-2xl">
+                <canvas id="mainCanvas"></canvas>
+                <div id="dropHint" class="absolute inset-0 flex flex-col items-center justify-center text-zinc-700 pointer-events-none transition-opacity">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-16 h-16 mb-2 opacity-20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                    <p class="text-sm font-medium">Upload a base image to start</p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // --- State ---
+        let bgImg = null;
+        let layerImg = null;
+        let isDragging = false;
+        let dragStart = { x: 0, y: 0 };
+        
+        const params = {
+            x: 0, y: 0,
+            scale: 1, rotation: 0, skewX: 0, skewY: 0,
+            brightness: 100, contrast: 100, saturation: 100, blur: 0,
+            blendMode: 'normal', opacity: 1,
+            textureStrength: 0, grit: 0, noise: 0
+        };
+
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        
+        // --- Noise Pattern Generation ---
+        const noiseCanvas = document.createElement('canvas');
+        noiseCanvas.width = 150;
+        noiseCanvas.height = 150;
+        const nCtx = noiseCanvas.getContext('2d');
+        const nData = nCtx.createImageData(150, 150);
+        const nBuf = new Uint32Array(nData.data.buffer);
+        for(let i=0; i<nBuf.length; i++) if(Math.random() < 0.5) nBuf[i] = 0xff000000;
+        nCtx.putImageData(nData, 0, 0);
+
+        // --- Core Logic ---
+
+        function render() {
+            if (!bgImg) return;
+            
+            // 1. Draw Background
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(bgImg, 0, 0, canvas.width, canvas.height);
+
+            if (!layerImg) return;
+
+            // 2. Prepare Layer in Offscreen Buffer
+            const buffer = document.createElement('canvas');
+            buffer.width = canvas.width;
+            buffer.height = canvas.height;
+            const bCtx = buffer.getContext('2d');
+
+            bCtx.save();
+            bCtx.translate(params.x, params.y);
+            bCtx.rotate((params.rotation * Math.PI) / 180);
+            bCtx.transform(1, Math.tan(params.skewY * Math.PI / 180), Math.tan(params.skewX * Math.PI / 180), 1, 0, 0);
+            bCtx.scale(params.scale, params.scale);
+
+            // Filters
+            bCtx.filter = `brightness(${params.brightness}%) contrast(${params.contrast}%) saturate(${params.saturation}%) blur(${params.blur}px)`;
+            
+            const lw = layerImg.width;
+            const lh = layerImg.height;
+            bCtx.drawImage(layerImg, -lw/2, -lh/2, lw, lh);
+            
+            // Noise overlay on sticker
+            if (params.noise > 0) {
+                bCtx.globalCompositeOperation = 'overlay';
+                bCtx.globalAlpha = params.noise * 0.5;
+                const pat = bCtx.createPattern(noiseCanvas, 'repeat');
+                bCtx.fillStyle = pat;
+                bCtx.fillRect(-lw, -lh, lw*2, lh*2);
+            }
+            bCtx.restore();
+
+            // 3. Bake Texture (The Reality Pass)
+            // Mask the wall texture to the sticker's shape
+            const textureMask = document.createElement('canvas');
+            textureMask.width = canvas.width;
+            textureMask.height = canvas.height;
+            const tmCtx = textureMask.getContext('2d');
+            tmCtx.drawImage(buffer, 0, 0);
+            tmCtx.globalCompositeOperation = 'source-in';
+            tmCtx.drawImage(bgImg, 0, 0, canvas.width, canvas.height);
+
+            // 4. Final Composite
+            ctx.save();
+            ctx.globalAlpha = params.opacity;
+            ctx.globalCompositeOperation = params.blendMode;
+            ctx.drawImage(buffer, 0, 0);
+            
+            // Apply baked texture
+            if (params.textureStrength > 0) {
+                ctx.globalAlpha = params.textureStrength;
+                ctx.globalCompositeOperation = 'hard-light';
+                ctx.drawImage(textureMask, 0, 0);
+            }
+
+            // Apply Grit (shadows in cracks)
+            if (params.grit > 0) {
+                ctx.globalAlpha = params.grit * 0.8;
+                ctx.globalCompositeOperation = 'multiply';
+                ctx.drawImage(textureMask, 0, 0);
+            }
+            ctx.restore();
+        }
+
+        // --- Interaction ---
+
+        canvas.onmousedown = (e) => {
+            if(!layerImg) return;
+            isDragging = true;
+            const rect = canvas.getBoundingClientRect();
+            const sx = canvas.width / rect.width;
+            const sy = canvas.height / rect.height;
+            dragStart.x = (e.clientX - rect.left) * sx - params.x;
+            dragStart.y = (e.clientY - rect.top) * sy - params.y;
+        };
+
+        window.onmousemove = (e) => {
+            if(!isDragging) return;
+            const rect = canvas.getBoundingClientRect();
+            const sx = canvas.width / rect.width;
+            const sy = canvas.height / rect.height;
+            params.x = (e.clientX - rect.left) * sx - dragStart.x;
+            params.y = (e.clientY - rect.top) * sy - dragStart.y;
+            render();
+        };
+
+        window.onmouseup = () => isDragging = false;
+
+        // --- Inputs & UI ---
+
+        function setupInput(id, paramKey, valId, suffix = "") {
+            const input = document.getElementById(id);
+            const label = document.getElementById(valId);
+            input.oninput = (e) => {
+                const val = parseFloat(e.target.value);
+                params[paramKey] = val;
+                label.innerText = (suffix === "%" ? Math.round(val) : 
+                                   suffix === "px" ? val.toFixed(1) : 
+                                   suffix === "x" ? val.toFixed(2) : Math.round(val)) + suffix;
+                if (id === 'opacity' || id === 'textureStrength' || id === 'grit' || id === 'noise') {
+                    label.innerText = Math.round(val * 100) + "%";
+                }
+                render();
+            };
+        }
+
+        setupInput('scale', 'scale', 'val-scale', 'x');
+        setupInput('rotation', 'rotation', 'val-rotation', '°');
+        setupInput('skewX', 'skewX', 'val-skewX', '°');
+        setupInput('skewY', 'skewY', 'val-skewY', '°');
+        setupInput('brightness', 'brightness', 'val-brightness', '%');
+        setupInput('contrast', 'contrast', 'val-contrast', '%');
+        setupInput('saturation', 'saturation', 'val-saturation', '%');
+        setupInput('blur', 'blur', 'val-blur', 'px');
+        setupInput('opacity', 'opacity', 'val-opacity', '%');
+        setupInput('textureStrength', 'textureStrength', 'val-texture', '%');
+        setupInput('grit', 'grit', 'val-grit', '%');
+        setupInput('noise', 'noise', 'val-noise', '%');
+
+        document.getElementById('blendMode').onchange = (e) => {
+            params.blendMode = e.target.value;
+            render();
+        };
+
+        function switchTab(tab) {
+            ['geo', 'color', 'fx'].forEach(t => {
+                document.getElementById('sec-' + t).classList.add('hidden');
+                document.getElementById('tab-' + t).classList.remove('tab-active');
+            });
+            document.getElementById('sec-' + tab).classList.remove('hidden');
+            document.getElementById('tab-' + tab).classList.add('tab-active');
+        }
+
+        // --- File Loading ---
+
+        function loadImage(file, callback) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => callback(img);
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        document.getElementById('bgInput').onchange = (e) => {
+            if(!e.target.files[0]) return;
+            loadImage(e.target.files[0], (img) => {
+                bgImg = img;
+                const maxDim = 1600;
+                let w = img.width, h = img.height;
+                if(w > maxDim || h > maxDim) {
+                    const r = w/h;
+                    if(w > h) { w = maxDim; h = maxDim/r; } else { h = maxDim; w = maxDim*r; }
+                }
+                canvas.width = w;
+                canvas.height = h;
+                params.x = w/2;
+                params.y = h/2;
+                document.getElementById('bgPreview').style.backgroundImage = `url(${img.src})`;
+                document.getElementById('dropHint').style.opacity = '0';
+                document.getElementById('downloadBtn').disabled = false;
+                render();
+            });
+        };
+
+        document.getElementById('overlayInput').onchange = (e) => {
+            if(!e.target.files[0]) return;
+            loadImage(e.target.files[0], (img) => {
+                layerImg = img;
+                document.getElementById('overlayPreview').style.backgroundImage = `url(${img.src})`;
+                render();
+            });
+        };
+
+        document.getElementById('downloadBtn').onclick = () => {
+            const link = document.createElement('a');
+            link.download = 'texture-lab-export.png';
+            link.href = canvas.toDataURL('image/png', 0.9);
+            link.click();
+        };
+
+    </script>
+</body>
+</html>

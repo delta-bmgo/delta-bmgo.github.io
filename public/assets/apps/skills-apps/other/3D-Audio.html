@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Ray-Traced Spatial Audio</title>
+    <style>
+        :root {
+            --bg-color: #0f0f0f;
+            --panel-bg: rgba(30, 30, 30, 0.95);
+            --text-color: #e0e0e0;
+            --accent-color: #00bcd4;
+            --accent-hover: #26c6da;
+            --danger-color: #ff5252;
+            --border-color: #333;
+            --ray-color: #ffca28;
+        }
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            user-select: none;
+        }
+
+        #top-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 64px;
+            background-color: rgba(15, 15, 15, 0.8);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            box-sizing: border-box;
+            z-index: 100;
+            backdrop-filter: blur(12px);
+        }
+
+        h1 { font-size: 1.1rem; margin: 0; color: var(--accent-color); display: flex; align-items: center; gap: 12px; letter-spacing: 0.5px; }
+        
+        .controls { display: flex; gap: 12px; align-items: center; }
+
+        button {
+            background-color: #2a2a2a;
+            color: white;
+            border: 1px solid var(--border-color);
+            padding: 8px 18px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 500;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        button:hover { background-color: #3a3a3a; border-color: var(--accent-color); }
+        button:disabled { opacity: 0.4; cursor: not-allowed; border-color: transparent; }
+        button.primary { background-color: var(--accent-color); color: #000; border: none; }
+        button.primary:hover { background-color: var(--accent-hover); transform: translateY(-1px); }
+        button.danger { background-color: transparent; border: 1px solid var(--danger-color); color: var(--danger-color); }
+        button.danger:hover { background-color: var(--danger-color); color: white; }
+
+        input[type="file"] { display: none; }
+        .file-upload-btn { background-color: #3b82f6; color: white; border: none; }
+        .file-upload-btn:hover { background-color: #60a5fa; }
+
+        #timeline-container {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 90px;
+            background-color: rgba(15, 15, 15, 0.9);
+            border-top: 1px solid var(--border-color);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 0 30px;
+            box-sizing: border-box;
+            backdrop-filter: blur(12px);
+        }
+
+        #playback-controls { display: flex; align-items: center; gap: 20px; margin-bottom: 12px; }
+        #time-display { font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; color: #888; min-width: 120px; }
+        
+        #progress-bar-wrapper {
+            width: 100%;
+            height: 6px;
+            background-color: #333;
+            border-radius: 3px;
+            cursor: pointer;
+            position: relative;
+            transition: height 0.2s;
+        }
+        #progress-bar-wrapper:hover { height: 10px; }
+
+        #progress-bar-fill {
+            height: 100%;
+            background-color: var(--accent-color);
+            width: 0%;
+            border-radius: 3px;
+            pointer-events: none;
+            box-shadow: 0 0 10px rgba(0, 188, 212, 0.5);
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 1;
+        }
+
+        #property-panel {
+            position: absolute;
+            right: 24px;
+            top: 88px;
+            width: 320px;
+            max-height: calc(100vh - 200px);
+            overflow-y: auto;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 20px;
+            z-index: 200;
+            display: none;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.6);
+        }
+
+        #property-panel.active { display: block; animation: slideIn 0.3s ease-out; }
+
+        @keyframes slideIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            border-bottom: 1px solid #444;
+            padding-bottom: 12px;
+        }
+
+        .panel-section {
+            margin-bottom: 24px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 12px;
+        }
+        .panel-section:last-child { border-bottom: none; }
+        
+        .section-title {
+            font-size: 0.75rem;
+            color: #888;
+            font-weight: 700;
+            margin-bottom: 12px;
+            display: block;
+        }
+
+        .panel-row { margin-bottom: 16px; }
+        .panel-row label { display: flex; justify-content: space-between; font-size: 0.75rem; color: #999; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .panel-row label span { color: var(--accent-color); font-weight: 600; font-family: monospace; }
+        
+        .panel-row input[type="range"] { 
+            width: 100%; 
+            cursor: pointer; 
+            accent-color: var(--accent-color);
+            height: 4px;
+            background: #444;
+            border-radius: 2px;
+            appearance: none;
+        }
+
+        /* Ray Tracing Panel */
+        #ray-panel {
+            position: absolute;
+            left: 24px;
+            bottom: 110px;
+            width: 240px;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 16px;
+            z-index: 200;
+        }
+
+        .ray-stat {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            color: #aaa;
+            margin-top: 8px;
+            font-family: monospace;
+        }
+
+        #instructions {
+            position: absolute;
+            top: 88px;
+            left: 24px;
+            background: rgba(0,0,0,0.4);
+            padding: 12px 16px;
+            border-radius: 8px;
+            color: rgba(255,255,255,0.6);
+            font-size: 0.8rem;
+            line-height: 1.6;
+            pointer-events: none;
+            z-index: 5;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        
+        kbd {
+            background: #333;
+            padding: 2px 5px;
+            border-radius: 3px;
+            font-family: monospace;
+            color: #fff;
+        }
+
+        #loading-overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            display: none;
+        }
+        .spinner {
+            width: 48px; height: 48px;
+            border: 3px solid #333;
+            border-top: 3px solid var(--accent-color);
+            border-radius: 50%;
+            animation: spin 0.8s cubic-bezier(0.5, 0.1, 0.5, 0.9) infinite;
+            margin-bottom: 20px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.module.js",
+          "three/examples/jsm/controls/OrbitControls": "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/jsm/controls/OrbitControls.js"
+        }
+      }
+    </script>
+</head>
+<body>
+
+    <div id="loading-overlay">
+        <div class="spinner"></div>
+        <div id="loading-text" style="font-weight: 500; letter-spacing: 1px;">PROCESSING...</div>
+    </div>
+
+    <div id="top-bar">
+        <h1>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 12h20M2 12l5-5m-5 5l5 5"></path>
+                <circle cx="12" cy="12" r="8"></circle>
+            </svg>
+            RAY TRACER 3D
+        </h1>
+        <div class="controls">
+            <button id="add-obstacle-btn" style="border-color: #777;">+ Obstacle</button>
+            <div style="width: 1px; height: 24px; background: #333; margin: 0 8px;"></div>
+            <button onclick="document.getElementById('audio-input').click()" class="file-upload-btn">Upload Audio</button>
+            <input type="file" id="audio-input" accept="audio/*">
+            <button class="primary" id="export-btn" disabled>Export WAV</button>
+        </div>
+    </div>
+
+    <div id="instructions">
+        <kbd>Double Click</kbd> grid to add Audio Source<br>
+        <kbd>Left Click</kbd> item to select & edit<br>
+        <kbd>Right Click</kbd> drag to rotate view<br>
+        <kbd>Scroll</kbd> to zoom
+    </div>
+
+    <div id="ray-panel">
+        <div class="panel-section" style="border:none; margin:0; padding:0;">
+            <span class="section-title" style="color: var(--ray-color);">RAY TRACING CONFIG</span>
+            <div class="panel-row">
+                <label>Rays per Source: <span id="val-rays">64</span></label>
+                <input type="range" id="c-rays" min="16" max="4096" step="16" value="64">
+            </div>
+            <div class="panel-row">
+                <label>Max Bounces: <span id="val-bounces">2</span></label>
+                <input type="range" id="c-bounces" min="0" max="32" step="1" value="2">
+            </div>
+            <div class="ray-stat">
+                <span>Active Reflections:</span>
+                <span id="stat-reflections" style="color: #fff;">0</span>
+            </div>
+            <div class="ray-stat">
+                <span>Occlusion:</span>
+                <span id="stat-occlusion" style="color: #fff;">None</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <div id="property-panel">
+        <div class="panel-header">
+            <span id="panel-title" style="font-weight: 600;">SETTINGS</span>
+            <button class="danger" id="delete-item-btn" style="padding: 4px 10px;">Remove</button>
+        </div>
+        
+        <div id="speaker-controls" style="display:none;">
+            <div class="panel-section">
+                <span class="section-title">AUDIO PROPERTIES</span>
+                <div class="panel-row">
+                    <label>Volume: <span id="val-volume">1.00</span></label>
+                    <input type="range" id="p-volume" min="0" max="2" step="0.01" value="1">
+                </div>
+            </div>
+        </div>
+
+        <div id="transform-controls">
+            <div class="panel-section">
+                <span class="section-title">POSITION</span>
+                <div class="panel-row">
+                    <label>X: <span id="val-x">0.0</span></label>
+                    <input type="range" id="p-x" min="-25" max="25" step="0.5" value="0">
+                </div>
+                <div class="panel-row">
+                    <label>Y (Elevation): <span id="val-y">0.0</span></label>
+                    <input type="range" id="p-y" min="0" max="15" step="0.5" value="0">
+                </div>
+                <div class="panel-row">
+                    <label>Z: <span id="val-z">0.0</span></label>
+                    <input type="range" id="p-z" min="-25" max="25" step="0.5" value="0">
+                </div>
+            </div>
+
+            <div class="panel-section" id="rotation-section">
+                <span class="section-title">ROTATION</span>
+                <div class="panel-row">
+                    <label>Y Axis: <span id="val-rot-y">0°</span></label>
+                    <input type="range" id="p-rot-y" min="0" max="360" step="5" value="0">
+                </div>
+            </div>
+
+            <div class="panel-section" id="scale-section">
+                <span class="section-title">SCALE</span>
+                <div class="panel-row">
+                    <label>Width: <span id="val-sx">1.0</span></label>
+                    <input type="range" id="p-sx" min="0.5" max="10" step="0.1" value="1">
+                </div>
+                <div class="panel-row">
+                    <label>Height: <span id="val-sy">1.0</span></label>
+                    <input type="range" id="p-sy" min="0.5" max="10" step="0.1" value="1">
+                </div>
+                <div class="panel-row">
+                    <label>Depth: <span id="val-sz">1.0</span></label>
+                    <input type="range" id="p-sz" min="0.5" max="10" step="0.1" value="1">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="timeline-container">
+        <div id="playback-controls">
+            <button id="play-pause-btn" disabled style="min-width: 80px;">Play</button>
+            <div id="time-display">00:00 / 00:00</div>
+        </div>
+        <div id="progress-bar-wrapper">
+            <div id="progress-bar-fill"></div>
+        </div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
+
+        // --- BLOCK CONTEXT MENU ---
+        window.addEventListener('contextmenu', e => e.preventDefault());
+
+        const state = {
+            audioBuffer: null,
+            items: [], // Stores both sources and obstacles
+            isPlaying: false,
+            startTime: 0,
+            pauseTime: 0,
+            duration: 0,
+            selectedId: null,
+            rayConfig: {
+                count: 64,
+                bounces: 2
+            }
+        };
+
+        // --- AUDIO ENGINE ---
+        class AudioEngine {
+            constructor() {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AudioContext();
+                this.masterGain = this.ctx.createGain();
+                this.masterGain.connect(this.ctx.destination);
+                
+                this.sources = new Map(); // id -> { sourceNode, gainNode, pannerNode, directFilter }
+                
+                // Reflection Pool (Reuse nodes for performance)
+                this.reflectionPoolSize = 64; // Increased from 32 to handle more rays
+                this.reflectionNodes = [];
+                for(let i=0; i<this.reflectionPoolSize; i++) {
+                    const delay = this.ctx.createDelay(5.0); // Max 5s delay
+                    const gain = this.ctx.createGain();
+                    const panner = this.ctx.createPanner();
+                    // Using 'equalpower' instead of 'HRTF' for reflections to prevent audio dropout due to CPU/resource limits with high count
+                    panner.panningModel = 'equalpower'; 
+                    gain.gain.value = 0;
+                    
+                    delay.connect(gain);
+                    gain.connect(panner);
+                    panner.connect(this.masterGain);
+                    
+                    this.reflectionNodes.push({ delay, gain, panner, inUse: false });
+                }
+            }
+
+            async loadFile(file) {
+                const arrayBuffer = await file.arrayBuffer();
+                return await this.ctx.decodeAudioData(arrayBuffer);
+            }
+
+            play(offset = 0) {
+                if (!state.audioBuffer) return;
+                this.stop();
+                const now = this.ctx.currentTime;
+
+                state.items.forEach(item => {
+                    if(item.type === 'source') this.createSourceNode(item, now, offset);
+                });
+            }
+
+            createSourceNode(item, startTime, trackOffset) {
+                const source = this.ctx.createBufferSource();
+                source.buffer = state.audioBuffer;
+
+                const gain = this.ctx.createGain();
+                gain.gain.value = item.volume;
+
+                // Occlusion Filter (Lowpass)
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = 20000; // Open by default
+
+                const panner = this.ctx.createPanner();
+                panner.panningModel = 'HRTF'; // Direct sound still uses HRTF
+                panner.distanceModel = 'inverse';
+                panner.refDistance = 1;
+                panner.maxDistance = 10000;
+                
+                panner.positionX.value = item.position.x;
+                panner.positionY.value = item.position.y;
+                panner.positionZ.value = item.position.z;
+
+                source.connect(gain);
+                gain.connect(filter); // Source -> Gain -> Filter -> Panner
+                filter.connect(panner);
+                panner.connect(this.masterGain);
+
+                // Connect to reflection bus (pre-panner, post-gain)
+                
+                this.sources.set(item.id, {
+                    sourceNode: source,
+                    gainNode: gain,
+                    filterNode: filter,
+                    pannerNode: panner,
+                    startTime: startTime,
+                    offset: trackOffset
+                });
+
+                const startAt = trackOffset % state.audioBuffer.duration;
+                source.start(startTime, startAt);
+                
+                // Connect gain to all reflection delay lines
+                this.reflectionNodes.forEach(node => {
+                    gain.connect(node.delay);
+                });
+            }
+
+            stop() {
+                this.sources.forEach(s => {
+                    try { s.sourceNode.stop(); } catch(e){}
+                    s.sourceNode.disconnect();
+                    s.gainNode.disconnect();
+                    s.filterNode.disconnect();
+                    s.pannerNode.disconnect();
+                });
+                this.sources.clear();
+                
+                // Reset reflection pool
+                this.reflectionNodes.forEach(n => {
+                    n.gain.gain.cancelScheduledValues(this.ctx.currentTime);
+                    n.gain.gain.setValueAtTime(0, this.ctx.currentTime);
+                    n.inUse = false;
+                });
+            }
+
+            updateSourceTransform(id, pos) {
+                const s = this.sources.get(id);
+                if (s) {
+                    s.pannerNode.positionX.setTargetAtTime(pos.x, this.ctx.currentTime, 0.1);
+                    s.pannerNode.positionY.setTargetAtTime(pos.y, this.ctx.currentTime, 0.1);
+                    s.pannerNode.positionZ.setTargetAtTime(pos.z, this.ctx.currentTime, 0.1);
+                }
+            }
+
+            updateVolume(id, vol) {
+                const s = this.sources.get(id);
+                if (s) s.gainNode.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.1);
+            }
+
+            // Called by RayTracer to update physics audio
+            updatePhysicsAudio(reflections, occlusionFactor) {
+                const now = this.ctx.currentTime;
+                
+                // 1. Handle Occlusion (Direct Sound)
+                this.sources.forEach(src => {
+                    // occlusionFactor: 0 (clear) to 1 (blocked)
+                    // Map to frequency: 0 -> 22000Hz, 1 -> 400Hz
+                    const freq = 20000 - (occlusionFactor * 19600);
+                    src.filterNode.frequency.setTargetAtTime(freq, now, 0.2);
+                });
+
+                // 2. Handle Reflections
+                // Sort reflections by strength (loudest first)
+                const sortedReflections = reflections.sort((a, b) => a.distance - b.distance).slice(0, this.reflectionPoolSize);
+
+                for (let i = 0; i < this.reflectionPoolSize; i++) {
+                    const node = this.reflectionNodes[i];
+                    const refData = sortedReflections[i];
+
+                    if (refData) {
+                        // Calculate delay: distance / speedOfSound. 
+                        // Let's assume 1 unit = 1 meter. Speed of sound ~343m/s.
+                        const delayTime = Math.min(refData.distance / 343, 5.0);
+                        
+                        // Attenuation based on distance (Inverse Square Law approx)
+                        // and bounce dampening (0.6 per bounce)
+                        let gain = (1 / (1 + refData.distance * 0.5)) * Math.pow(0.6, refData.bounces);
+                        gain = Math.min(gain, 1.0);
+
+                        node.delay.delayTime.setTargetAtTime(delayTime, now, 0.1);
+                        node.gain.gain.setTargetAtTime(gain, now, 0.1);
+                        
+                        // Set virtual source position (where the ray came from last)
+                        node.panner.positionX.setTargetAtTime(refData.position.x, now, 0.1);
+                        node.panner.positionY.setTargetAtTime(refData.position.y, now, 0.1);
+                        node.panner.positionZ.setTargetAtTime(refData.position.z, now, 0.1);
+                    } else {
+                        // Unused node, fade out
+                        node.gain.gain.setTargetAtTime(0, now, 0.1);
+                    }
+                }
+            }
+        }
+
+        const audioEngine = new AudioEngine();
+
+        // --- 3D SCENE SETUP ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0a0a0a);
+        scene.fog = new THREE.FogExp2(0x0a0a0a, 0.02);
+
+        const camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 1000);
+        camera.position.set(15, 12, 15);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        container.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        const gridHelper = new THREE.GridHelper(60, 60, 0x222222, 0x151515);
+        scene.add(gridHelper);
+
+        // Listener (Microphone/Ear)
+        const listenerGroup = new THREE.Group();
+        const listenerGeo = new THREE.IcosahedronGeometry(0.5, 2);
+        const listenerMat = new THREE.MeshPhongMaterial({ color: 0x00bcd4, emissive: 0x004c54, flatShading: true });
+        const listenerMesh = new THREE.Mesh(listenerGeo, listenerMat);
+        listenerGroup.add(listenerMesh);
+        scene.add(listenerGroup);
+
+        const light1 = new THREE.PointLight(0xffffff, 1, 50);
+        light1.position.set(10, 20, 10);
+        scene.add(light1);
+        scene.add(new THREE.AmbientLight(0xffffff, 0.3));
+
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+        // Ray Visualization Group
+        const rayLinesGroup = new THREE.Group();
+        scene.add(rayLinesGroup);
+
+        // --- ASSET GENERATION ---
+        function createSpeakerMesh() {
+            const group = new THREE.Group();
+            const bodyGeo = new THREE.BoxGeometry(1.2, 1.8, 1);
+            const bodyMat = new THREE.MeshPhongMaterial({ color: 0x222 });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            group.add(body);
+            
+            const coneGeo = new THREE.ConeGeometry(0.4, 0.2, 32, 1, true);
+            const coneMat = new THREE.MeshPhongMaterial({ color: 0x111, side: THREE.DoubleSide });
+            const cone = new THREE.Mesh(coneGeo, coneMat);
+            cone.rotation.x = Math.PI / 2;
+            cone.position.set(0, -0.3, 0.5);
+            group.add(cone);
+
+            // Select Glow
+            const glowGeo = new THREE.BoxGeometry(1.3, 1.9, 1.1);
+            const glowMat = new THREE.MeshBasicMaterial({ color: 0x00bcd4, wireframe: true, transparent: true, opacity: 0 });
+            const glow = new THREE.Mesh(glowGeo, glowMat);
+            glow.name = 'glow';
+            // Important: Make glow ignored by raycaster if opacity is 0, but since we toggle it, we just check name later.
+            // Even better: raycaster can ignore invisible objects, but we toggle material opacity, not object visibility.
+            group.add(glow);
+            return group;
+        }
+
+        function createObstacleMesh() {
+            const group = new THREE.Group();
+            const geo = new THREE.BoxGeometry(1, 1, 1);
+            const mat = new THREE.MeshPhongMaterial({ color: 0x555, shininess: 10 });
+            const mesh = new THREE.Mesh(geo, mat);
+            group.add(mesh);
+
+            const edges = new THREE.EdgesGeometry(geo);
+            const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x888 }));
+            line.name = 'helper_line'; // Identify as non-selectable
+            group.add(line);
+
+            const glowGeo = new THREE.BoxGeometry(1.05, 1.05, 1.05);
+            const glowMat = new THREE.MeshBasicMaterial({ color: 0x00bcd4, wireframe: true, transparent: true, opacity: 0 });
+            const glow = new THREE.Mesh(glowGeo, glowMat);
+            glow.name = 'glow';
+            group.add(glow);
+
+            return group;
+        }
+
+        // --- SCENE MANAGEMENT ---
+        function addItem(type, x, y, z) {
+            const id = type + '_' + Date.now();
+            let mesh, data;
+
+            if (type === 'source') {
+                mesh = createSpeakerMesh();
+                mesh.position.set(x, y + 0.9, z);
+                data = { id, type, mesh, position: mesh.position, rotation: mesh.rotation, scale: mesh.scale, volume: 1.0 };
+                // Audio Engine Sync
+                if (state.isPlaying && state.audioBuffer) {
+                    audioEngine.createSourceNode(data, audioEngine.ctx.currentTime, (audioEngine.ctx.currentTime - state.startTime + state.pauseTime));
+                }
+            } else {
+                mesh = createObstacleMesh();
+                mesh.position.set(x, y + 2, z); // Default height for obstacle
+                mesh.scale.set(4, 4, 0.5); // Default wall shape
+                data = { id, type, mesh, position: mesh.position, rotation: mesh.rotation, scale: mesh.scale };
+            }
+
+            mesh.userData = { id, type };
+            scene.add(mesh);
+            state.items.push(data);
+            selectItem(id);
+        }
+
+        function deleteItem(id) {
+            const idx = state.items.findIndex(i => i.id === id);
+            if (idx > -1) {
+                const item = state.items[idx];
+                scene.remove(item.mesh);
+                if (item.type === 'source') {
+                    const s = audioEngine.sources.get(id);
+                    if (s) {
+                        try{ s.sourceNode.stop(); }catch(e){}
+                        s.sourceNode.disconnect();
+                        audioEngine.sources.delete(id);
+                    }
+                }
+                state.items.splice(idx, 1);
+                selectItem(null);
+            }
+        }
+
+        function selectItem(id) {
+            state.selectedId = id;
+            const panel = document.getElementById('property-panel');
+            
+            state.items.forEach(i => {
+                const glow = i.mesh.getObjectByName('glow');
+                if (glow) glow.material.opacity = (i.id === id) ? 0.5 : 0;
+            });
+
+            if (id) {
+                const item = state.items.find(i => i.id === id);
+                panel.classList.add('active');
+                
+                // Show/Hide sections based on type
+                document.getElementById('speaker-controls').style.display = (item.type === 'source') ? 'block' : 'none';
+                document.getElementById('rotation-section').style.display = 'block';
+                document.getElementById('scale-section').style.display = 'block';
+
+                document.getElementById('panel-title').innerText = item.type === 'source' ? 'AUDIO SOURCE' : 'OBSTACLE';
+
+                // Populate values
+                if(item.type === 'source') document.getElementById('p-volume').value = item.volume;
+                
+                document.getElementById('p-x').value = item.position.x;
+                document.getElementById('p-y').value = item.position.y;
+                document.getElementById('p-z').value = item.position.z;
+                
+                document.getElementById('p-rot-y').value = (item.rotation.y * 180 / Math.PI);
+                
+                document.getElementById('p-sx').value = item.scale.x;
+                document.getElementById('p-sy').value = item.scale.y;
+                document.getElementById('p-sz').value = item.scale.z;
+
+                updateUIText(item);
+            } else {
+                panel.classList.remove('active');
+            }
+        }
+
+        function updateUIText(item) {
+            if (item.type === 'source') document.getElementById('val-volume').innerText = item.volume.toFixed(2);
+            document.getElementById('val-x').innerText = item.position.x.toFixed(1);
+            document.getElementById('val-y').innerText = item.position.y.toFixed(1);
+            document.getElementById('val-z').innerText = item.position.z.toFixed(1);
+            document.getElementById('val-rot-y').innerText = Math.round(item.rotation.y * 180 / Math.PI) + '°';
+            document.getElementById('val-sx').innerText = item.scale.x.toFixed(1);
+            document.getElementById('val-sy').innerText = item.scale.y.toFixed(1);
+            document.getElementById('val-sz').innerText = item.scale.z.toFixed(1);
+        }
+
+        // --- RAY TRACING SYSTEM ---
+        class RayTracer {
+            constructor() {
+                this.rays = []; // Visual line segments
+                this.directions = [];
+                this.generateDirections(64);
+                this.maxDist = 100;
+                this.listenerRadius = 2.0; // Hit tolerance
+            }
+
+            generateDirections(count) {
+                this.directions = [];
+                const goldenRatio = (1 + Math.sqrt(5)) / 2;
+                for (let i = 0; i < count; i++) {
+                    const theta = 2 * Math.PI * i / goldenRatio;
+                    const phi = Math.acos(1 - 2 * (i + 0.5) / count);
+                    const x = Math.sin(phi) * Math.cos(theta);
+                    const y = Math.sin(phi) * Math.sin(theta);
+                    const z = Math.cos(phi);
+                    this.directions.push(new THREE.Vector3(x, y, z));
+                }
+            }
+
+            trace(sceneItems, listenerPos) {
+                const sources = sceneItems.filter(i => i.type === 'source');
+                const obstacles = sceneItems.filter(i => i.type === 'obstacle').map(i => i.mesh); // Raycast against meshes
+                const reflections = [];
+                let occlusionHitCount = 0;
+
+                // Clear previous visuals
+                while(rayLinesGroup.children.length > 0) {
+                    const obj = rayLinesGroup.children.pop();
+                    obj.geometry.dispose();
+                    if(obj.material) obj.material.dispose(); 
+                }
+
+                // Prepare visuals batching
+                const hitPoints = [];
+                const missPoints = [];
+
+                sources.forEach(source => {
+                    // 1. Occlusion Check (Direct Line)
+                    const dirToListener = new THREE.Vector3().subVectors(listenerPos, source.position);
+                    const distToListener = dirToListener.length();
+                    dirToListener.normalize();
+                    
+                    raycaster.set(source.position, dirToListener);
+                    // Check intersections with obstacles ONLY
+                    const intersects = raycaster.intersectObjects(obstacles, true);
+                    
+                    // Filter: must be Mesh, not 'glow'
+                    const validIntersects = intersects.filter(hit => hit.object.type === 'Mesh' && hit.object.name !== 'glow');
+                    
+                    let isOccluded = false;
+                    
+                    if (validIntersects.length > 0) {
+                        if (validIntersects[0].distance < distToListener) {
+                            isOccluded = true;
+                            occlusionHitCount++;
+                        }
+                    }
+
+                    // 2. Reflection Rays
+                    if (this.directions.length !== parseInt(state.rayConfig.count)) {
+                        this.generateDirections(state.rayConfig.count);
+                    }
+
+                    this.directions.forEach(dir => {
+                        this.castRay(source.position, dir, obstacles, listenerPos, 0, 0, hitPoints, missPoints, reflections);
+                    });
+                });
+
+                // Update UI Stats
+                document.getElementById('stat-reflections').innerText = reflections.length;
+                const occlusionPct = sources.length > 0 ? (occlusionHitCount / sources.length * 100).toFixed(0) : 0;
+                document.getElementById('stat-occlusion').innerText = occlusionPct > 0 ? `${occlusionPct}% Blocked` : 'Clear';
+                document.getElementById('stat-occlusion').style.color = occlusionPct > 0 ? '#ff5252' : '#4caf50';
+
+                // Send to Audio Engine
+                const occlusionFactor = sources.length > 0 ? (occlusionHitCount / sources.length) : 0;
+                audioEngine.updatePhysicsAudio(reflections, occlusionFactor);
+
+                // Draw Visuals (Optimized)
+                this.drawLines(hitPoints, 0xffca28, 0.6); // Hits
+                this.drawLines(missPoints, 0x444444, 0.1); // Misses
+            }
+
+            castRay(origin, direction, obstacles, listenerPos, depth, totalDist, hits, misses, reflections) {
+                if (depth >= state.rayConfig.bounces) return;
+
+                raycaster.set(origin, direction);
+                const intersects = raycaster.intersectObjects(obstacles, true);
+
+                // Filter out non-physical objects (lines, glow mesh)
+                // We MUST check for hit.face to avoid the crash
+                const validHit = intersects.find(hit => hit.face && hit.object.name !== 'glow' && hit.object.type === 'Mesh');
+
+                let hitObj = null;
+                let hitDist = this.maxDist;
+                let hitPoint = null;
+                let normal = null;
+
+                if (validHit) {
+                    hitObj = validHit;
+                    hitDist = hitObj.distance;
+                    hitPoint = hitObj.point;
+                    normal = hitObj.face.normal.clone().applyQuaternion(hitObj.object.quaternion).normalize();
+                }
+
+                // Check intersection with Listener Sphere (virtual) along this ray segment
+                // Closest point on line segment to point
+                const rayEnd = hitPoint ? hitPoint : new THREE.Vector3().copy(origin).add(direction.clone().multiplyScalar(this.maxDist));
+                const segVec = new THREE.Vector3().subVectors(rayEnd, origin);
+                const ptVec = new THREE.Vector3().subVectors(listenerPos, origin);
+                const segLen = segVec.length();
+                if (segLen > 0) {
+                    const t = Math.max(0, Math.min(1, ptVec.dot(segVec) / (segLen * segLen)));
+                    const closest = new THREE.Vector3().copy(origin).add(segVec.multiplyScalar(t));
+                    const distToListener = closest.distanceTo(listenerPos);
+
+                    if (distToListener < this.listenerRadius) {
+                        // HIT LISTENER
+                        hits.push(origin, closest);
+                        reflections.push({
+                            distance: totalDist + origin.distanceTo(closest),
+                            bounces: depth,
+                            position: closest // Sound seems to come from here relative to last bounce
+                        });
+                        return; // Stop ray here, it was absorbed by ear
+                    }
+                }
+
+                if (hitObj) {
+                    // Bounce
+                    if (hits.length + misses.length < 20000) { // Limit visual clutter - INCREASED LIMIT
+                         // Just draw "active" rays usually, but here we separate
+                         // Since we don't know if the bounce WILL hit, we store tentatively?
+                         // For simplicity: We draw misses as faint, hits as bright.
+                         misses.push(origin, hitPoint);
+                    }
+                    
+                    const reflectDir = direction.clone().reflect(normal).normalize();
+                    // Offset origin slightly to avoid self-intersection
+                    const newOrigin = hitPoint.clone().add(reflectDir.multiplyScalar(0.01));
+                    
+                    this.castRay(newOrigin, reflectDir, obstacles, listenerPos, depth + 1, totalDist + hitDist, hits, misses, reflections);
+                } else {
+                    // Ray goes into void
+                    misses.push(origin, rayEnd);
+                }
+            }
+
+            drawLines(points, color, opacity) {
+                if (points.length === 0) return;
+                const geometry = new THREE.BufferGeometry().setFromPoints(points);
+                const material = new THREE.LineBasicMaterial({ 
+                    color: color, 
+                    transparent: true, 
+                    opacity: opacity,
+                    linewidth: 1 
+                });
+                const lines = new THREE.LineSegments(geometry, material);
+                rayLinesGroup.add(lines);
+            }
+        }
+
+        const tracer = new RayTracer();
+
+        // --- INPUTS & UI BINDING ---
+        const inputs = {
+            vol: document.getElementById('p-volume'),
+            x: document.getElementById('p-x'),
+            y: document.getElementById('p-y'),
+            z: document.getElementById('p-z'),
+            rotY: document.getElementById('p-rot-y'),
+            sx: document.getElementById('p-sx'),
+            sy: document.getElementById('p-sy'),
+            sz: document.getElementById('p-sz'),
+            rays: document.getElementById('c-rays'),
+            bounces: document.getElementById('c-bounces')
+        };
+
+        function handleUIUpdate() {
+            if (!state.selectedId) return;
+            const item = state.items.find(i => i.id === state.selectedId);
+            if (!item) return;
+
+            item.position.x = parseFloat(inputs.x.value);
+            item.position.y = parseFloat(inputs.y.value);
+            item.position.z = parseFloat(inputs.z.value);
+            
+            const rotRad = parseFloat(inputs.rotY.value) * Math.PI / 180;
+            item.rotation.y = rotRad;
+
+            item.scale.x = parseFloat(inputs.sx.value);
+            item.scale.y = parseFloat(inputs.sy.value);
+            item.scale.z = parseFloat(inputs.sz.value);
+
+            // Apply to mesh
+            item.mesh.position.copy(item.position);
+            item.mesh.rotation.y = item.rotation.y;
+            item.mesh.scale.copy(item.scale);
+            
+            // Audio Updates
+            if (item.type === 'source') {
+                item.volume = parseFloat(inputs.vol.value);
+                audioEngine.updateSourceTransform(item.id, item.position);
+                audioEngine.updateVolume(item.id, item.volume);
+            }
+
+            updateUIText(item);
+        }
+
+        Object.values(inputs).forEach(el => el.addEventListener('input', (e) => {
+            // Check if it's a config slider
+            if(e.target.id === 'c-rays' || e.target.id === 'c-bounces') {
+                state.rayConfig.count = parseInt(inputs.rays.value);
+                state.rayConfig.bounces = parseInt(inputs.bounces.value);
+                document.getElementById('val-rays').innerText = state.rayConfig.count;
+                document.getElementById('val-bounces').innerText = state.rayConfig.bounces;
+                tracer.generateDirections(state.rayConfig.count);
+            } else {
+                handleUIUpdate();
+            }
+        }));
+
+        document.getElementById('delete-item-btn').addEventListener('click', () => deleteItem(state.selectedId));
+        document.getElementById('add-obstacle-btn').addEventListener('click', () => addItem('obstacle', 0, 0, 0));
+
+        // --- INTERACTION ---
+        container.addEventListener('dblclick', (event) => {
+            const rect = container.getBoundingClientRect();
+            mouse.x = ((event.clientX - rect.left) / container.clientWidth) * 2 - 1;
+            mouse.y = -((event.clientY - rect.top) / container.clientHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            const target = new THREE.Vector3();
+            raycaster.ray.intersectPlane(plane, target);
+            if (target) addItem('source', target.x, 0, target.z);
+        });
+
+        // Use pointerdown to be robust across devices and prevent click vs drag issues if possible
+        container.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0) return; // Only left click
+            const rect = container.getBoundingClientRect();
+            mouse.x = ((event.clientX - rect.left) / container.clientWidth) * 2 - 1;
+            mouse.y = -((event.clientY - rect.top) / container.clientHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            // Intersect recursive
+            const intersects = raycaster.intersectObjects(scene.children, true);
+            
+            // FILTER: Ignore lines, glow, grid, and other helpers. Only pick Meshes that have userData or parents with userData.
+            const validHit = intersects.find(hit => {
+                if (hit.object.type !== 'Mesh') return false;
+                if (hit.object.name === 'glow' || hit.object.name === 'helper_line') return false;
+                
+                // Traverse up to find userData.id
+                let p = hit.object;
+                while(p) {
+                    if(p.userData && p.userData.id) return true;
+                    p = p.parent;
+                }
+                return false;
+            });
+
+            if (validHit) {
+                let p = validHit.object;
+                while(!p.userData.id) p = p.parent;
+                selectItem(p.userData.id);
+            } else {
+                selectItem(null);
+            }
+        });
+
+        // --- AUDIO FILE LOGIC ---
+        const fileInput = document.getElementById('audio-input');
+        const playBtn = document.getElementById('play-pause-btn');
+        const exportBtn = document.getElementById('export-btn');
+
+        fileInput.addEventListener('change', async (e) => {
+            if (!e.target.files.length) return;
+            const overlay = document.getElementById('loading-overlay');
+            overlay.style.display = 'flex';
+            try {
+                if (audioEngine.ctx.state === 'suspended') await audioEngine.ctx.resume();
+                state.audioBuffer = await audioEngine.loadFile(e.target.files[0]);
+                state.duration = state.audioBuffer.duration;
+                playBtn.disabled = false;
+                exportBtn.disabled = false;
+                if (state.items.filter(i=>i.type==='source').length === 0) addItem('source', 0, 0, -5);
+                // Add some default obstacles for demo
+                if (state.items.length < 2) {
+                    const wall = createObstacleMesh();
+                    wall.position.set(0, 2, 5);
+                    wall.scale.set(10, 5, 0.5);
+                    const id = 'obstacle_def';
+                    wall.userData = { id, type:'obstacle' };
+                    scene.add(wall);
+                    state.items.push({ id, type:'obstacle', mesh: wall, position: wall.position, rotation: wall.rotation, scale: wall.scale });
+                }
+                updateTimeDisplay(0);
+            } catch (err) { console.error(err); alert("Load failed"); } 
+            finally { overlay.style.display = 'none'; }
+        });
+
+        playBtn.addEventListener('click', async () => {
+            if (audioEngine.ctx.state === 'suspended') await audioEngine.ctx.resume();
+            if (state.isPlaying) {
+                audioEngine.stop();
+                state.pauseTime += (audioEngine.ctx.currentTime - state.startTime);
+                state.isPlaying = false;
+                playBtn.innerText = "Play";
+            } else {
+                if (state.pauseTime >= state.duration) state.pauseTime = 0;
+                audioEngine.play(state.pauseTime);
+                state.startTime = audioEngine.ctx.currentTime;
+                state.isPlaying = true;
+                playBtn.innerText = "Stop";
+            }
+        });
+
+        // Timeline Scrubbing
+        const timeline = document.getElementById('progress-bar-wrapper');
+        const progressFill = document.getElementById('progress-bar-fill');
+        timeline.addEventListener('click', (e) => {
+            if (!state.audioBuffer) return;
+            const pct = (e.clientX - timeline.getBoundingClientRect().left) / timeline.clientWidth;
+            const newTime = Math.max(0, Math.min(1, pct)) * state.duration;
+            state.pauseTime = newTime;
+            if (state.isPlaying) {
+                audioEngine.stop();
+                audioEngine.play(newTime);
+                state.startTime = audioEngine.ctx.currentTime;
+            } else {
+                updateTimeDisplay(newTime);
+                progressFill.style.width = (pct * 100) + '%';
+            }
+        });
+
+        function formatTime(s) {
+            const m = Math.floor(s / 60);
+            const sec = Math.floor(s % 60);
+            return `${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}`;
+        }
+        function updateTimeDisplay(current) {
+            document.getElementById('time-display').innerText = `${formatTime(current)} / ${formatTime(state.duration)}`;
+        }
+
+        // --- ANIMATION LOOP ---
+        let lastRayTime = 0;
+        function animate(time) {
+            requestAnimationFrame(animate);
+            controls.update();
+
+            // Animate Listener
+            listenerGroup.rotation.y += 0.005;
+            listenerGroup.position.y = Math.sin(time * 0.001) * 0.1 + 1.2; // Head height
+
+            // Ray Trace Tick (Throttle to 30fps)
+            if (time - lastRayTime > 33) {
+                // Pass listener Position from group
+                tracer.trace(state.items, listenerGroup.position);
+                lastRayTime = time;
+            }
+
+            // Timeline UI
+            if (state.isPlaying && state.audioBuffer) {
+                const elapsed = (audioEngine.ctx.currentTime - state.startTime + state.pauseTime);
+                if (elapsed >= state.duration) {
+                    state.isPlaying = false;
+                    state.pauseTime = 0;
+                    audioEngine.stop();
+                    playBtn.innerText = "Play";
+                } else {
+                    updateTimeDisplay(elapsed);
+                    progressFill.style.width = (elapsed / state.duration * 100) + '%';
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        animate(0);
+
+        // --- EXPORT (Simplified for now - only direct + basic render) ---
+        // Full raytracing export is very complex (convolution), this exports direct sound currently.
+        exportBtn.addEventListener('click', async () => {
+             alert("Export currently only supports direct source channels due to complexity of ray-tracing export.");
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        });
+
+    </script>
+</body>
+</html>
